@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My School</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#e8e8e8;--card:#fff;--ink:#111;--bar:#0090d0;--yel:#fbc02d;--slate:#607d8b;--soft:#f4f4f4;--line:#d5d5d5}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b1b1b;--card:#2a2a2a;--ink:#f2f2f2;--soft:#363636;--line:#4a4a4a;--slate:#455a64}}
+:root[data-theme="dark"]{--bg:#1b1b1b;--card:#2a2a2a;--ink:#f2f2f2;--soft:#363636;--line:#4a4a4a;--slate:#455a64}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Roboto,system-ui,-apple-system,"Noto Sans Bengali",sans-serif;min-height:100vh}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bar);z-index:10}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:var(--bar);color:#fff;height:56px;display:flex;align-items:center;gap:20px;padding:0 16px;font-size:20px;box-shadow:0 2px 4px #0004}
+header button{background:none;border:0;color:#fff;font-size:26px;cursor:pointer;padding:4px 8px}
+main{padding:12px}
+.card{border-radius:36px;padding:20px 14px;min-height:calc(100vh - 100px)}
+.white{background:var(--card)}.slate{background:var(--slate)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-content:space-around;min-height:calc(100vh - 140px)}
+.btn{background:var(--yel);color:#000;border:0;border-radius:40px;font-size:17px;padding:18px 10px;text-transform:uppercase;box-shadow:0 2px 4px #0004;cursor:pointer;font-family:inherit}
+.long{display:block;width:100%;padding:44px 10px;margin-bottom:8px;font-size:19px}
+.item{background:var(--card);border-radius:16px;padding:12px 14px;margin:0 0 10px;position:relative}
+.item h4{margin:0 0 4px;font-size:15px;color:var(--bar)}.item p{margin:0;white-space:pre-wrap;line-height:1.5}
+.item small{opacity:.65;display:block;margin-top:6px}
+.x{position:absolute;right:8px;top:6px;background:none;border:0;color:#d33;font-size:18px;cursor:pointer}
+.form{background:var(--card);border-radius:16px;padding:12px;margin-bottom:12px;display:grid;gap:8px}
+input,textarea,select{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:var(--ink);font:inherit}
+.go{background:var(--bar);color:#fff;border:0;border-radius:10px;padding:12px;font:inherit;cursor:pointer}
+h3{margin:4px 4px 12px;color:#fff}.light h3{color:var(--ink)}
+.chk{display:flex;gap:10px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--line)}.chk input{width:22px;height:22px}
+.empty{text-align:center;opacity:.7;padding:24px}
+.drawer{position:fixed;top:0;left:0;bottom:0;width:260px;background:var(--card);z-index:20;padding:calc(env(safe-area-inset-top,0px) + 70px) 12px 12px;box-shadow:4px 0 12px #0006;transform:translateX(-110%);transition:transform .2s}
+.drawer.on{transform:none}.drawer .btn{width:100%;margin-bottom:10px;padding:14px}
+.shade{position:fixed;inset:0;background:#0006;z-index:15;display:none}.shade.on{display:block}
+.tag{font-size:12px;background:#fff3;border-radius:10px;padding:2px 8px}
+.msg{background:var(--soft);border-radius:14px;padding:8px 12px;margin-bottom:8px}.msg b{color:var(--bar)}
+</style>
+</head>
+<body>
+<div class="shade" id="shade"></div>
+<div class="drawer" id="drawer"></div>
+<header><button id="nav" aria-label="menu">☰</button><span id="ttl">My School</span><span id="role" class="tag" style="margin-left:auto"></span></header>
+<main id="app"></main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+const CLASSES=["6","7","8","9","10"],DAYS=["Sunday","Monday","Tuesday","Wednesday","Thursday"];
+const COLS=["lessons","notices","attendance","students","chat"];
+let S={v:"home",cls:null,day:null},D={},admin=false,db=true,chatName="";
+COLS.forEach(c=>D[c]=[]);
+const $=s=>document.querySelector(s);
+const esc=t=>String(t==null?"":t).replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const fmt=t=>new Date(t).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+const sorted=(c,f)=>D[c].filter(f||(()=>true)).sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.ts||0)-(a.ts||0));
+
+/* ---- Firebase ---- */
+firebase.initializeApp({apiKey:"AIzaSyAZoeBr27Z4Wxjrz8lQZkS3p9nVr1i1_Jk",authDomain:"my-school-62414.firebaseapp.com",projectId:"my-school-62414",storageBucket:"my-school-62414.firebasestorage.app",messagingSenderId:"659301288159",appId:"1:659301288159:web:98802a78105d2512a1816a"});
+const fdb=firebase.firestore(),auth=firebase.auth(),TEACHER="HEw5qa8wvjQYMiWeQms0acnLfOl1",subs={};
+async function put(c,id,data){data.id=id;try{await fdb.collection(c).doc(id).set(data)}catch(e){alert("Could not save: "+e.message)}}
+async function del(c,id){if(!confirm("Delete?"))return;try{await fdb.collection(c).doc(id).delete()}catch(e){alert("Could not delete")}}
+function listen(c){if(subs[c])return;subs[c]=fdb.collection(c).onSnapshot(s=>{D[c]=s.docs.map(d=>Object.assign({id:d.id},d.data()));draw()},()=>{})}
+function boot(){
+  ["lessons","notices","attendance","chat"].forEach(listen);
+  auth.onAuthStateChanged(u=>{
+    admin=!!u&&u.uid===TEACHER;
+    if(admin)listen("students");else if(subs.students){subs.students();delete subs.students;D.students=[]}
+    draw();
+  });
+}
+const fmtD=d=>new Date(d+"T00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
+function defDate(day){const i=DAYS.indexOf(day),d=new Date();while(d.getDay()!==i)d.setDate(d.getDate()-1);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function doLogin(){auth.signInWithEmailAndPassword($("#le").value.trim(),$("#lp").value).then(()=>go("home")).catch(()=>alert("Wrong email or password"))}
+
+/* ---- navigation ---- */
+function go(v,cls,day){S={v,cls:cls!=null?cls:S.cls,day:day!=null?day:null};closeMenu();draw();scrollTo(0,0)}
+function back(){
+  if(S.v==="day")go("class");
+  else go("home");
+}
+function closeMenu(){$("#drawer").classList.remove("on");$("#shade").classList.remove("on")}
+$("#nav").onclick=()=>{
+  if(S.v==="home"){$("#drawer").classList.add("on");$("#shade").classList.add("on")}else back();
+};
+$("#shade").onclick=closeMenu;
+
+/* ---- views ---- */
+const btn=(t,a,cl="")=>`<button class="btn ${cl}" onclick="${a}">${t}</button>`;
+function draw(){
+  const home=S.v==="home";
+  $("#nav").textContent=home?"☰":"←";
+  $("#role").textContent=db?(admin?"Teacher":"Student"):(admin?"Offline":"");
+  $("#drawer").innerHTML=btn("Home","go('home')")+(admin?btn("Students list","go('students')")+btn("Backup (download)","backup()")+btn("Restore from backup","restoreFile()")+btn("Logout","auth.signOut();closeMenu()"):btn("Teacher login","go('login')"))+
+    `<p style="opacity:.6;font-size:13px;padding:6px">${db?"Shared mode: everyone sees the same data.":"This device only (not shared)."}</p>`;
+  let h="";
+  if(home){
+    h=`<div class="card white grid">`+CLASSES.map(c=>btn(`Class "${c}"`,`go('class','${c}')`)).join("")+
+      btn("Notice","go('notice')")+btn("Present","go('present')")+btn("Chat","go('chat')")+`</div>`;
+  }else if(S.v==="class"){
+    h=`<div class="card slate">`+DAYS.map(d=>btn(d,`go('day','${S.cls}','${d}')`,"long")).join("")+btn("All Note",`go('all','${S.cls}')`,"long")+`</div>`;
+  }else if(S.v==="day"||S.v==="all"){
+    const all=S.v==="all";
+    const L=sorted("lessons",x=>x.cls===S.cls&&(all||x.day===S.day));
+    h=`<div class="card slate"><h3>Class ${esc(S.cls)} · ${all?"All Note":esc(S.day)}</h3>`;
+    if(admin&&!all)h+=`<div class="form"><input type="date" id="ld" value="${defDate(S.day)}"><input id="sub" placeholder="Subject (e.g. Math)"><textarea id="txt" rows="4" placeholder="What was taught today?"></textarea><button class="go" onclick="addLesson()">Add</button></div>`;
+    h+=L.length?L.map(x=>`<div class="item">${admin?`<button class="x" onclick="del('lessons','${x.id}')">✕</button>`:""}<h4>${esc(x.subject||"Lesson")} · ${esc(x.day)}${x.date?", "+fmtD(x.date):""}</h4><p>${esc(x.text)}</p><small>${fmt(x.ts)}</small></div>`).join(""):`<div class="empty" style="color:#fff">Nothing added yet.</div>`;
+    h+=`</div>`;
+  }else if(S.v==="notice"){
+    h=`<div class="card slate"><h3>Notice</h3>`;
+    if(admin)h+=`<div class="form"><input id="nt" placeholder="Title"><textarea id="nx" rows="4" placeholder="Notice"></textarea><button class="go" onclick="addNotice()">Publish</button></div>`;
+    const N=sorted("notices");
+    h+=N.length?N.map(x=>`<div class="item">${admin?`<button class="x" onclick="del('notices','${x.id}')">✕</button>`:""}<h4>${esc(x.title)}</h4><p>${esc(x.text)}</p><small>${fmt(x.ts)}</small></div>`).join(""):`<div class="empty" style="color:#fff">No notice.</div>`;
+    h+=`</div>`;
+  }else if(S.v==="present"){
+    h=presentView();
+  }else if(S.v==="chat"){
+    const M=sorted("chat").slice(0,80).reverse();
+    h=`<div class="card slate"><h3>Chat</h3><div class="form"><input id="cn" placeholder="Your name" value="${esc(chatName)}"><textarea id="cm" rows="2" placeholder="Message"></textarea><button class="go" onclick="sendChat()">Send</button></div><div class="light">`+
+      (M.length?M.map(x=>`<div class="msg">${admin?`<button class="x" onclick="del('chat','${x.id}')">✕</button>`:""}<b>${esc(x.name)}</b> <small style="opacity:.6">${fmt(x.ts)}</small><div style="white-space:pre-wrap">${esc(x.text)}</div></div>`).join(""):`<div class="empty" style="color:#fff">No messages.</div>`)+`</div></div>`;
+  }else if(S.v==="login"){h=`<div class="card slate"><h3>Teacher login</h3><div class="form"><input id="le" type="email" placeholder="Email" autocomplete="username"><input id="lp" type="password" placeholder="Password" autocomplete="current-password"><button class="go" onclick="doLogin()">Login</button></div></div>`;}else if(S.v==="students"){
+    h=`<div class="card slate"><h3>Students (private)</h3><div class="form"><input id="sn" placeholder="Student name"><select id="sc">${CLASSES.map(c=>`<option>${c}</option>`).join("")}</select><button class="go" onclick="addStudent()">Add student</button></div>`;
+    CLASSES.forEach(c=>{const L=D.students.filter(s=>s.cls===c).sort((a,b)=>a.name.localeCompare(b.name));
+      if(L.length)h+=`<div class="item"><h4>Class ${c} (${L.length})</h4>`+L.map(s=>`<p style="padding:4px 0">${esc(s.name)} <button class="x" style="position:static" onclick="del('students','${s.id}')">✕</button></p>`).join("")+`</div>`});
+    h+=`</div>`;
+  }
+  const keep=document.activeElement&&document.activeElement.id;
+  if(["sub","txt","nt","nx","cn","cm","sn","ld","le","lp"].includes(keep))return;
+  $("#app").innerHTML=h;
+}
+function presentView(){
+  const date=S.date||today(),cls=S.pc||CLASSES[0];S.date=date;S.pc=cls;
+  const A=D.attendance.find(a=>a.id===date+"_"+cls),names=(A&&A.names)||[];
+  let h=`<div class="card slate"><h3>Present</h3><div class="form"><input type="date" id="pd" value="${date}" onchange="S.date=this.value;draw()"><select id="pcs" onchange="S.pc=this.value;draw()">${CLASSES.map(c=>`<option ${c===cls?"selected":""}>${c}</option>`).join("")}</select></div>`;
+  if(admin){
+    const L=D.students.filter(s=>s.cls===cls).sort((a,b)=>a.name.localeCompare(b.name));
+    h+=`<div class="form">`+(L.length?L.map(s=>`<label class="chk"><input type="checkbox" class="pk" value="${esc(s.name)}" ${names.includes(s.name)?"checked":""}> ${esc(s.name)}</label>`).join("")+`<button class="go" onclick="saveAtt()">Save attendance</button>`:`<div class="empty">Add students first (menu → Students list).</div>`)+`</div>`;
+  }else{
+    h+=`<div class="item"><h4>Class ${cls} · ${names.length} present</h4>`+(names.length?names.map(n=>`<p>${esc(n)}</p>`).join(""):`<p>No record for this day.</p>`)+`</div>`;
+  }
+  return h+`</div>`;
+}
+/* ---- actions ---- */
+function addLesson(){
+  const t=$("#txt").value.trim();if(!t)return;const dt=$("#ld").value;if(!dt){alert("Pick a date");return}if(new Date(dt+"T00:00").getDay()!==DAYS.indexOf(S.day)&&!confirm("This date is not a "+S.day+". Save anyway?"))return;
+  put("lessons",uid(),{cls:S.cls,day:S.day,date:dt,subject:$("#sub").value.trim(),text:t,ts:Date.now()});
+  $("#txt").value="";$("#sub").value="";
+}
+function addNotice(){
+  const t=$("#nt").value.trim(),x=$("#nx").value.trim();if(!t&&!x)return;
+  put("notices",uid(),{title:t||"Notice",text:x,ts:Date.now()});$("#nt").value="";$("#nx").value="";
+}
+function addStudent(){
+  const n=$("#sn").value.trim();if(!n)return;
+  put("students",uid(),{name:n,cls:$("#sc").value,ts:Date.now()});$("#sn").value="";
+}
+function saveAtt(){
+  const names=[...document.querySelectorAll(".pk:checked")].map(i=>i.value);
+  put("attendance",S.date+"_"+S.pc,{date:S.date,cls:S.pc,names,ts:Date.now()});alert("Saved");
+}
+function sendChat(){
+  const n=$("#cn").value.trim(),m=$("#cm").value.trim();if(!n||!m)return;
+  chatName=n;put("chat",uid(),{name:n,text:m,ts:Date.now()});$("#cm").value="";
+}
+function backup(){
+  closeMenu();
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({app:"My School",saved:new Date().toISOString(),data:D},null,1)],{type:"application/json"}));
+  a.download="my-school-backup-"+today()+".json";document.body.appendChild(a);a.click();a.remove();
+}
+function restoreFile(){
+  closeMenu();const i=document.createElement("input");i.type="file";i.accept=".json";
+  i.onchange=async()=>{try{
+    const j=JSON.parse(await i.files[0].text());if(!confirm("Restore data from this file?"))return;let n=0;
+    for(const c of COLS){const L=(j.data&&j.data[c])||[];for(let k=0;k<L.length;k+=400){const b=fdb.batch();L.slice(k,k+400).forEach(x=>{b.set(fdb.collection(c).doc(x.id),x);n++});await b.commit()}}
+    alert("Restored "+n+" items");
+  }catch(e){alert("Restore failed: "+e.message)}};
+  i.click();
+}
+boot();
+</script>
+</body>
+</html>
